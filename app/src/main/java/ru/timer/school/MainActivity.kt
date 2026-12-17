@@ -1,6 +1,7 @@
 package ru.timer.school
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -10,26 +11,28 @@ import android.os.Looper
 import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
+import android.widget.EditText
 import android.widget.ScrollView
 import android.widget.TextView
+import android.text.InputType
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 
 class MainActivity : Activity() {
-    private val schedule = listOf(
+    private val schedule = mutableListOf(
         "1 урок" to ("08:30" to "09:05"), "2 урок" to ("09:15" to "09:50"),
         "3 урок" to ("10:05" to "10:40"), "4 урок" to ("10:55" to "11:30"),
         "5 урок" to ("11:45" to "12:20"), "6 урок" to ("12:25" to "13:00"),
         "7 урок" to ("13:05" to "13:40"), "8 урок" to ("13:45" to "14:20")
     )
     private val days = linkedMapOf(
-        DayOfWeek.MONDAY to ("Понедельник" to listOf("Разговоры о важном", "Литература", "Химия", "Биология", "География", "Информатика", "Обществознание")),
-        DayOfWeek.TUESDAY to ("Вторник" to listOf("Геометрия", "Физика", "Физика", "Физическая культура", "Английский язык", "Литература")),
-        DayOfWeek.WEDNESDAY to ("Среда" to listOf("Алгебра", "История", "География", "Труд", "Русский язык", "Русский язык", "Вероятность и статистика")),
-        DayOfWeek.THURSDAY to ("Четверг" to listOf("ОБЗР", "Английский язык", "Английский язык", "Алгебра", "Алгебра", "Биология", "Литература", "Россия — мои горизонты")),
-        DayOfWeek.FRIDAY to ("Пятница" to listOf("Русский язык", "История", "Химия", "Геометрия", "Физическая культура", "Физика"))
+        DayOfWeek.MONDAY to ("Понедельник" to mutableListOf("Разговоры о важном", "Литература", "Химия", "Биология", "География", "Информатика", "Обществознание")),
+        DayOfWeek.TUESDAY to ("Вторник" to mutableListOf("Геометрия", "Физика", "Физика", "Физическая культура", "Английский язык", "Литература")),
+        DayOfWeek.WEDNESDAY to ("Среда" to mutableListOf("Алгебра", "История", "География", "Труд", "Русский язык", "Русский язык", "Вероятность и статистика")),
+        DayOfWeek.THURSDAY to ("Четверг" to mutableListOf("ОБЗР", "Английский язык", "Английский язык", "Алгебра", "Алгебра", "Биология", "Литература", "Россия — мои горизонты")),
+        DayOfWeek.FRIDAY to ("Пятница" to mutableListOf("Русский язык", "История", "Химия", "Геометрия", "Физическая культура", "Физика"))
     )
     private lateinit var status: TextView
     private lateinit var countdown: TextView
@@ -111,7 +114,7 @@ class MainActivity : Activity() {
         })
 
         scroll.addView(content); setContentView(scroll)
-        renderBellSchedule(); renderDayTabs(); renderLessons(); updateTimer()
+        loadSavedSchedule(); renderBellSchedule(); renderDayTabs(); renderLessons(); updateTimer()
     }
 
     override fun onResume() { super.onResume(); handler.removeCallbacks(ticker); handler.post(ticker) }
@@ -159,7 +162,10 @@ class MainActivity : Activity() {
             }
             row.addView(label(item.first, 14f, Color.rgb(48, 54, 91), true),
                 LinearLayout.LayoutParams(0, -2, 1f))
-            row.addView(label("${item.second.first} – ${item.second.second}", 14f, Color.rgb(91, 83, 190), true))
+            row.addView(label("${item.second.first} – ${item.second.second}", 14f, Color.rgb(91, 83, 190), true), LinearLayout.LayoutParams(0, -2, 1f))
+            row.addView(label("✎", 20f, Color.rgb(91, 83, 220), true))
+            row.isClickable = true; row.isFocusable = true
+            row.setOnClickListener { editBell(index) }
             bellContainer.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(7) })
         }
     }
@@ -207,8 +213,80 @@ class MainActivity : Activity() {
             row.addView(label(subject, 14f, Color.rgb(43, 49, 82), true).apply {
                 setPadding(dp(13), 0, 0, 0)
             }, LinearLayout.LayoutParams(0, -2, 1f))
+            row.addView(label("✎", 20f, Color.rgb(91, 83, 220), true))
+            row.isClickable = true; row.isFocusable = true
+            row.setOnClickListener { editSubject(index) }
             lessonsContainer.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
         }
+    }
+
+
+    private fun loadSavedSchedule() {
+        val prefs = getSharedPreferences("user_schedule", MODE_PRIVATE)
+        schedule.indices.forEach { i ->
+            val start = prefs.getString("bell_${i}_start", null)
+            val end = prefs.getString("bell_${i}_end", null)
+            if (start != null && end != null) schedule[i] = schedule[i].first to (start to end)
+        }
+        days.forEach { (day, pair) ->
+            pair.second.indices.forEach { i ->
+                prefs.getString("subject_${day.value}_$i", null)?.let { pair.second[i] = it }
+            }
+        }
+    }
+
+    private fun editSubject(index: Int) {
+        val subjects = days[selectedDay]?.second ?: return
+        val field = EditText(this).apply {
+            setText(subjects[index]); textSize = 16f
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+            hint = "Название предмета"
+        }
+        AlertDialog.Builder(this).setTitle("Урок ${index + 1}")
+            .setMessage("Измени название предмета").setView(field)
+            .setNegativeButton("Отмена", null)
+            .setPositiveButton("Сохранить") { _, _ ->
+                val value = field.text.toString().trim()
+                if (value.isNotEmpty()) {
+                    subjects[index] = value
+                    getSharedPreferences("user_schedule", MODE_PRIVATE).edit()
+                        .putString("subject_${selectedDay.value}_$index", value).apply()
+                    renderLessons()
+                }
+            }.show()
+    }
+
+    private fun editBell(index: Int) {
+        val current = schedule[index]
+        val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(22), dp(8), dp(22), 0) }
+        val startField = EditText(this).apply {
+            hint = "Начало, например 08:30"; setText(current.second.first)
+            inputType = InputType.TYPE_CLASS_DATETIME or InputType.TYPE_DATETIME_VARIATION_TIME
+        }
+        val endField = EditText(this).apply {
+            hint = "Конец, например 09:05"; setText(current.second.second)
+            inputType = InputType.TYPE_CLASS_DATETIME or InputType.TYPE_DATETIME_VARIATION_TIME
+        }
+        panel.addView(label("Начало урока", 13f, Color.DKGRAY)); panel.addView(startField)
+        panel.addView(label("Конец урока", 13f, Color.DKGRAY)); panel.addView(endField)
+        AlertDialog.Builder(this).setTitle("Изменить время · ${current.first}").setView(panel)
+            .setNegativeButton("Отмена", null)
+            .setPositiveButton("Сохранить") { _, _ ->
+                val start = startField.text.toString().trim()
+                val end = endField.text.toString().trim()
+                try {
+                    val a = LocalTime.parse(start, formatter)
+                    val b = LocalTime.parse(end, formatter)
+                    if (b.isAfter(a)) {
+                        schedule[index] = current.first to (start to end)
+                        getSharedPreferences("user_schedule", MODE_PRIVATE).edit()
+                            .putString("bell_${index}_start", start).putString("bell_${index}_end", end).apply()
+                        renderBellSchedule(); updateTimer()
+                    } else android.widget.Toast.makeText(this, "Конец должен быть позже начала", android.widget.Toast.LENGTH_LONG).show()
+                } catch (_: Exception) {
+                    android.widget.Toast.makeText(this, "Введи время в формате ЧЧ:ММ", android.widget.Toast.LENGTH_LONG).show()
+                }
+            }.show()
     }
 
     private fun label(text: String, size: Float, color: Int, bold: Boolean = false) =
